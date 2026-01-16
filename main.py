@@ -16,7 +16,7 @@ class Config:
         ".xls",
         ".xlsm",
     )
-    MAIN_SHEET_NAME: str = "Glossary"
+    FINAL_SHEET_NAME: str = "Glossary"
     REQUIRED_COLS: tuple[str, str] = ("Polish", "English")
 
 
@@ -87,6 +87,26 @@ def process_single_sheet(
     return agg.to_dict()
 
 
+def merge_all_sheets(
+    sheet_maps: dict[str, dict[str, str]], main_column: str
+) -> pd.DataFrame:
+    all_phrases: set[str] = {phrase for m in sheet_maps.values() for phrase in m.keys()}
+
+    result = pd.DataFrame(sorted(all_phrases), columns=[main_column])
+
+    for sheet_name, mapping in sorted(sheet_maps.items()):
+        result[sheet_name] = result[main_column].map(mapping).fillna("-")
+
+    return result
+
+
+def save_to_existing_file(df: pd.DataFrame, config: Config, sheet_name: str) -> None:
+    with pd.ExcelWriter(
+        config.XLSX_PATH, engine="openpyxl", mode="a", if_sheet_exists="replace"
+    ) as writer:
+        df.to_excel(writer, sheet_name=sheet_name, index=False)
+
+
 @time_it
 def main() -> None:
     config = Config()
@@ -122,6 +142,13 @@ def main() -> None:
         return
 
     # 3. Merge maps
+    final_df = merge_all_sheets(sheet_maps, config.REQUIRED_COLS[0])
+
+    # 4. Save to file
+    save_to_existing_file(final_df, config, config.FINAL_SHEET_NAME)
+    logger.info(
+        f"Final sheet '{config.FINAL_SHEET_NAME}' saved with {len(final_df)} rows."
+    )
 
 
 if __name__ == "__main__":
