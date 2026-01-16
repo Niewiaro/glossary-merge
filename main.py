@@ -17,6 +17,7 @@ class Config:
         ".xlsm",
     )
     MAIN_SHEET_NAME: str = "Glossary"
+    REQUIRED_COLS: tuple[str, str] = ("Polish", "English")
 
 
 # -- LOGGING ---
@@ -52,11 +53,46 @@ def time_it(func):
     return wrapper
 
 
+# --- LOGIC MODULES ---
+def normalize_text(series: pd.Series) -> pd.Series:
+    return (
+        series.astype(str)
+        .str.strip()
+        .str.replace(r"\s+", " ", regex=True)
+        # .str.lower()
+    )
+
+
+def process_single_sheet(
+    df: pd.DataFrame, sheet_name: str, required_cols: tuple[str, ...]
+) -> dict[str, str]:
+    if not set(required_cols).issubset(df.columns):
+        logging.warning(
+            f"Sheet '{sheet_name}' skipped - missing columns: {required_cols}"
+        )
+        return {}
+
+    temp_df = df.copy()
+    temp_df[required_cols[0]] = normalize_text(temp_df[required_cols[0]])
+
+    # Remove rows with empty keys
+    temp_df = temp_df[temp_df[required_cols[0]].str.len() > 0]
+
+    agg = temp_df.groupby(required_cols[0])[required_cols[1]].apply(
+        lambda s: " | ".join(
+            sorted({str(x).strip() for x in s if pd.notna(x) and str(x).strip() != ""})
+        )
+    )
+
+    return agg.to_dict()
+
+
 @time_it
 def main() -> None:
     config = Config()
     logger.info(f"Reading file: {config.XLSX_PATH.name}")
 
+    # 1. Read sheets
     with pd.ExcelFile(config.XLSX_PATH) as xls:
         raw_sheets = {name: xls.parse(name) for name in xls.sheet_names}
 
@@ -69,6 +105,20 @@ def main() -> None:
         report.append(f"\t{i}. {name:.<25}: {len(df):>5} rows")
 
     logger.info("\n".join(report))
+
+    # 2. Get sheet maps
+    sheet_maps = {}
+    for name, df in raw_sheets.items():
+        processed_map = process_single_sheet(df, name, config.REQUIRED_COLS)
+        if processed_map:
+            sheet_maps[name] = processed_map
+
+    if not sheet_maps:
+        logger.warning("No valid sheets processed.")
+        return
+
+    for name, mapping in sheet_maps.items():
+        logger.info(f"Sheet '{name}': {len(mapping)} entries processed.")
 
 
 if __name__ == "__main__":
