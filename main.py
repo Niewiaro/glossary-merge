@@ -113,12 +113,15 @@ def main() -> None:
         if processed_map:
             sheet_maps[name] = processed_map
 
+            merged_count = len(df) - len(processed_map)
+            if merged_count > 0:
+                logger.info(f"Sheet '{name}': {merged_count} rows merged")
+
     if not sheet_maps:
         logger.warning("No valid sheets processed.")
         return
 
-    for name, mapping in sheet_maps.items():
-        logger.info(f"Sheet '{name}': {len(mapping)} entries processed.")
+    # 3. Merge maps
 
 
 if __name__ == "__main__":
