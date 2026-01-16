@@ -97,9 +97,22 @@ def merge_all_sheets(
     for sheet_name, mapping in sorted(sheet_maps.items()):
         result[sheet_name] = result[main_column].map(mapping).fillna("-")
 
-    result["count"] = (result.drop(columns=[main_column]) != "-").sum(axis=1)
-    cols = [main_column, "count"] + [
-        c for c in result.columns if c not in [main_column, "count"]
+    translations_only = result.drop(columns=[main_column])
+
+    result["count"] = (translations_only != "-").sum(axis=1)
+
+    def get_consensus(row):
+        valid_translations = [t for t in row if t != "-"]
+        unique_translations = set(valid_translations)
+
+        return list(unique_translations)[0] if len(unique_translations) == 1 else "-"
+
+    result["consensus"] = result.drop(columns=[main_column, "count"]).apply(
+        get_consensus, axis=1
+    )
+
+    cols = [main_column, "count", "consensus"] + [
+        c for c in result.columns if c not in [main_column, "count", "consensus"]
     ]
     result = result[cols]
 
