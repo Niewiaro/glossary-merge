@@ -97,6 +97,12 @@ def merge_all_sheets(
     for sheet_name, mapping in sorted(sheet_maps.items()):
         result[sheet_name] = result[main_column].map(mapping).fillna("-")
 
+    result["count"] = (result.drop(columns=[main_column]) != "-").sum(axis=1)
+    cols = [main_column, "count"] + [
+        c for c in result.columns if c not in [main_column, "count"]
+    ]
+    result = result[cols]
+
     return result
 
 
